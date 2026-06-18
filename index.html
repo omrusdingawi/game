@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Retro Space Shooter v1.0</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body, html { width: 100%; height: 100%; overflow: hidden; background: #050510; font-family: 'Courier New', Courier, monospace; color: white; }
+        
+        /* Area Game */
+        #game-container { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        #canvas { background: black; border: 4px solid #333; box-shadow: 0 0 20px rgba(0,255,0,0.2); max-width: 100%; max-height: 100%; }
+        
+        /* Menu Mulai */
+        #menu { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(5, 5, 16, 0.9); width: 100%; height: 100%; z-index: 10000; }
+        h1 { font-size: 3rem; color: #00ffcc; text-shadow: 0 0 10px #00ffcc; margin-bottom: 20px; text-align: center; }
+        button { padding: 15px 40px; font-size: 1.5rem; background: #ff0055; color: white; border: none; cursor: pointer; border-radius: 5px; font-weight: bold; box-shadow: 0 0 15px #ff0055; transition: 0.2s; }
+        button:hover { background: #ff3377; transform: scale(1.05); }
+        
+        /* UI Skor */
+        #ui { position: absolute; top: 20px; left: 20px; font-size: 1.5rem; font-weight: bold; color: #00ffcc; pointer-events: none; z-index: 5; }
+
+        /* Elemen Prank (Tersembunyi di awal) */
+        .prank-video {
+            position: absolute;
+            width: 350px;
+            height: auto;
+            display: none;
+            border: 3px solid red;
+            box-shadow: 0 0 30px red;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="menu">
+            <h1>SPACE SHOOTER: GALAXY DEFENDER</h1>
+            <p style="margin-bottom: 30px; color: #aaa;">Geser Mouse / Jari untuk Mengendalikan Pesawat</p>
+            <button id="start-btn">MULAI GAME</button>
+        </div>
+
+        <div id="ui">SKOR: <span id="score">0</span> / 5</div>
+
+        <canvas id="canvas"></canvas>
+    </div>
+
+    <audio id="prank-audio" src="https://cdn.discordapp.com/attachments/1517142202130759732/1517148857748684840/maaf_28-11-24_19-53-41-680_28-11-24_19-54-09-743.mp3?ex=6a353a7a&is=6a33e8fa&hm=99ab2536b4f03e506d02c5f91d8cf57fecfa5ddeff4791c467b6c744000d82e4&.mp3" loop></audio>
+    <video id="v1" class="prank-video" src="https://cdn.discordapp.com/attachments/1517142202130759732/1517142272557322250/AMBUTAKUM_EARRAPE_VERSION.mp4?ex=6a353458&is=6a33e2d8&hm=762e6107dfae20c8cdbb1660a6ed91d3e6a77e0f28f8421fa4da03b17400cdc1&.mp4" loop muted></video>
+    <video id="v2" class="prank-video" src="https://media.discordapp.net/attachments/1517142202130759732/1517142273333133362/Dreamybull_becomes_radioactive_and_gets_monster_superpowers.mp4?ex=6a353459&is=6a33e2d9&hm=5f006f322174998da4eae01bb3f075a8667695904db113409db8256d85718ddf&.mp4" loop muted></video>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const startBtn = document.getElementById('start-btn');
+        const menu = document.getElementById('menu');
+        const scoreEl = document.getElementById('score');
+
+        // Ukuran Canvas Game
+        canvas.width = 800;
+        canvas.height = 600;
+
+        let gameActive = false;
+        let score = 0;
+        let player = { x: 400, y: 500, size: 25 };
+        let bullets = [];
+        let enemies = [];
+        let mouseX = 400;
+        let mouseY = 500;
+        let lastFireTime = 0;
+
+        // Pesawat otomatis ngikutin posisi Mouse / Gerakan Touch
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            mouseX = (e.clientX - rect.left) * (canvas.width / rect.width);
+            mouseY = (e.clientY - rect.top) * (canvas.height / rect.height);
+        });
+
+        // Untuk support HP/Touchscreen biar pesawat bisa digeser pake jari
+        canvas.addEventListener('touchmove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const touch = e.touches[0];
+            mouseX = (touch.clientX - rect.left) * (canvas.width / rect.width);
+            mouseY = (touch.clientY - rect.top) * (canvas.height / rect.height);
+            e.preventDefault();
+        }, { passive: false });
+
+        // Tombol Start Klik
+        startBtn.addEventListener('click', () => {
+            menu.style.display = 'none';
+            gameActive = true;
+            spawnEnemy();
+            requestAnimationFrame(gameLoop);
+        });
+
+        // Spawner Musuh Otomatis
+        function spawnEnemy() {
+            if (!gameActive) return;
+            enemies.push({
+                x: Math.random() * (canvas.width - 40) + 20,
+                y: 0,
+                size: 20,
+                speed: 2 + (score * 0.1)
+            });
+            setTimeout(spawnEnemy, 1000);
+        }
+
+        // Loop Game Utama
+        function gameLoop(timestamp) {
+            if (!gameActive) return;
+
+            // Clear Layar
+            ctx.fillStyle = '#050510';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Update & Gambar Pesawat Player
+            player.x = mouseX;
+            player.y = mouseY;
+            
+            ctx.fillStyle = '#00ffcc';
+            ctx.beginPath();
+            ctx.moveTo(player.x, player.y - player.size);
+            ctx.lineTo(player.x - player.size, player.y + player.size);
+            ctx.lineTo(player.x + player.size, player.y + player.size);
+            ctx.closePath();
+            ctx.fill();
+
+            // AUTO-FIRE (Nembak otomatis tiap 250ms)
+            if (timestamp - lastFireTime > 250) {
+                bullets.push({ x: player.x, y: player.y - 30, size: 5, speed: 10 });
+                lastFireTime = timestamp;
+            }
+
+            // Jalankan & Gambar Peluru
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                bullets[i].y -= bullets[i].speed;
+                ctx.fillStyle = '#ff0055';
+                ctx.beginPath();
+                ctx.arc(bullets[i].x, bullets[i].y, bullets[i].size, 0, Math.PI * 2);
+                ctx.fill();
+                
+                if (bullets[i].y < 0) bullets.splice(i, 1);
+            }
+
+            // Jalankan & Gambar Musuh
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                enemies[i].y += enemies[i].speed;
+                ctx.fillStyle = '#a020f0';
+                ctx.fillRect(enemies[i].x - enemies[i].size, enemies[i].y - enemies[i].size, enemies[i].size * 2, enemies[i].size * 2);
+
+                // Cek Tabrakan Peluru dengan Musuh
+                for (let j = bullets.length - 1; j >= 0; j--) {
+                    let dist = Math.hypot(bullets[j].x - enemies[i].x, bullets[j].y - enemies[i].y);
+                    if (dist < enemies[i].size + 15) {
+                        enemies.splice(i, 1);
+                        bullets.splice(j, 1);
+                        score++;
+                        scoreEl.innerText = score;
+                        
+                        // Eksekusi prank kalau skor mencapai 5
+                        if (score >= 5) {
+                            pemicuPrank();
+                            return; // Stop loop game seketika
+                        }
+                        break;
+                    }
+                }
+                if (enemies[i] && enemies[i].y > canvas.height) enemies.splice(i, 1);
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // FUNGSI UTAMA PRANK (VERSI GERAK LIAR & SALING TIMPA)
+        function pemicuPrank() {
+            gameActive = false; 
+            
+            // Putar Audio Suara Kaget (Full Volume)
+            const audio = document.getElementById('prank-audio');
+            audio.volume = 1.0;
+            audio.play().catch(e => console.log("Izin audio browser dibutuhkan"));
+
+            const videos = [document.getElementById('v1'), document.getElementById('v2'), document.getElementById('v3')];
+            
+            videos.forEach((vid) => {
+                vid.style.display = 'block';
+                vid.play().catch(e => console.log("Izin video browser dibutuhkan"));
+
+                // Interval super cepat 30ms biar efek getar dan numpuknya ekstrem
+                setInterval(() => {
+                    // Acak posisi koordinat X dan Y (Kanan, Kiri, Atas, Bawah)
+                    const xAcak = Math.random() * (window.innerWidth - vid.offsetWidth);
+                    const yAcak = Math.random() * (window.innerHeight - vid.offsetHeight);
+                    
+                    // Acak urutan tumpukan layer (Z-Index) biar efek saling nimpa brutal kerasa
+                    const zIndexAcak = Math.floor(Math.random() * 1000) + 999;
+
+                    vid.style.left = `${xAcak}px`;
+                    vid.style.top = `${yAcak}px`;
+                    vid.style.zIndex = zIndexAcak;
+                    
+                    // Hilangkan transisi biar gerakannya instan patah-patah
+                    vid.style.transition = "none"; 
+                }, 30); 
+            });
+        }
+    </script>
+</body>
+</html>
